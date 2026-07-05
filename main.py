@@ -1,5 +1,13 @@
-from fastapi import  FastAPI;
-from module import Product;
+from fastapi import  FastAPI
+from module import Product
+
+from database import session,engine
+
+import database_module
+
+database_module.Base.metadata.create_all(bind=engine)
+
+
 
 app= FastAPI();
 
@@ -21,9 +29,12 @@ def greet():
     return "HIIIIIIIIIIIIIIIIII"
 
 
+# @app.get("/Products")
+# def all_product():
+#     return products
 @app.get("/Products")
 def all_product():
-    return products
+    db=session()
 
 
 @app.get("/Products/{id}")
