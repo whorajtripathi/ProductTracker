@@ -1,15 +1,22 @@
-from fastapi import  FastAPI
+from fastapi import  FastAPI,Depends
 from module import Product
-
+from fastapi.middleware.cors import CORSMiddleware
 from database import session,engine
 
 import database_module
 
+from sqlalchemy.orm import Session 
+
 database_module.Base.metadata.create_all(bind=engine)
 
 
+app= FastAPI()
 
-app= FastAPI();
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_methods=["*"]
+)
 
 products = [
     Product(id=1, name="Mobile", description="Smart Phone", price=12000, quantity=1),
@@ -24,6 +31,26 @@ products = [
     Product(id=10, name="Printer", description="All-in-One Inkjet Printer", price=9500, quantity=1)
 ]
 
+
+def get_db():
+    db=session()
+    try:
+        yield db 
+    finally:    
+        db.close()
+
+
+def init_db():
+    db=session()
+    count=db.query(database_module.Product).count()
+
+    if count==0:
+        for pro in products:
+            db.add(database_module.Product(**pro.model_dump()))
+        db.commit()
+
+init_db()
+
 @app.get("/home")
 def greet():
     return "HIIIIIIIIIIIIIIIIII"
@@ -32,35 +59,42 @@ def greet():
 # @app.get("/Products")
 # def all_product():
 #     return products
-@app.get("/Products")
-def all_product():
-    db=session()
+@app.get("/products")
+def all_product(db:Session=Depends(get_db)):
+    db_products=db.query(database_module.Product).all()
+    return db_products
 
 
-@app.get("/Products/{id}")
-def search_product(id:int):
-    for pro in products:
-        if pro.id==id:
-            return pro
+@app.get("/products/{id}")
+def search_product(id:int,db:Session=Depends(get_db)):
+    db_product=db.query(database_module.Product).filter(database_module.Product.id==id).first()
+    if db_product:
+        return db_product
     return "Product Not Found"
 
-@app.post("/Products")
-def add_products(pro:Product):
-    products.append(pro)
-    return products
+@app.post("/products")
+def add_products(pro:Product,db:Session=Depends(get_db)):
+    db.add(database_module.Product(**pro.model_dump()))
+    db.commit()
+    return pro
 
-@app.put("/Products/{id}")
-def edit_product(id:int,pro:Product):
-    for i in range(len(products)):
-        if products[i].id==id:
-            products[i]=pro
-            return "Updated successfully!!"
+@app.put("/products/{id}")
+def edit_product(id:int,pro:Product,db:Session=Depends(get_db)):
+    db_product=db.query(database_module.Product).filter(database_module.Product.id==id).first()
+    if db_product:
+        db_product.name=pro.name
+        db_product.description=pro.description
+        db_product.price=pro.price
+        db_product.quantity=pro.quantity
+        db.commit()
+    else:
+        return "UnsuccessFull!!"    
 
-    return "UnsuccessFull!!"    
-
-@app.delete("/Products/{id}")
-def delete_product(id:int):
-    for i in range(len(products)):
-        if products[i].id==id:
-            del products[id-1]
-            return"Deleted Successfully!!"
+@app.delete("/products/{id}")
+def delete_product(id:int,db:Session=Depends(get_db)):
+    db_product=db.query(database_module.Product).filter(database_module.Product.id==id).first()
+    if db_product:
+        db.delete(db_product)
+        db.commit()
+    else:
+        return"Deleted Successfully!!"
